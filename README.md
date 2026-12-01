@@ -4,6 +4,6 @@ The dashboard is currently open. In case staff comes in a week, it can be easily
 
 ★ Staff Feature: Customer Category Filter. The staff can easily distinguish the priority and regular customers.
 
-**[Requirements](docs/requirements.md)**
+**Full requirements:** **[Requirements](docs/requirements.md)**
 
 For now, there is no platform for Staff login. Staff login comes in Week 11.
