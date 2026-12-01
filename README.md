@@ -6,3 +6,4 @@ The dashboard is currently open. In case staff comes in a week, it can be easily
 
 **[Requirements](docs/requirements.md)**
 
+For now, there is no platform for Staff login. Staff login comes in Week 11.

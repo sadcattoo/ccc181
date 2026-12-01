@@ -57,6 +57,7 @@
       </select>
       <noscript><button class="btn btn-sm btn-outline-dark">Set</button></noscript>
     </form>
+    <a href="{{ url_for('services_list') }}" class="btn btn-sm btn-outline-dark">Manage services</a>
     <span class="fw-semibold">Clerk: {{ clerk }}</span>
   </div>
 </div>
@@ -112,6 +113,17 @@
                      'Mark ticket ' ~ ticket_label(now_serving) ~ ' as verified') }}
             {% endif %}
           {% endif %}
+          {# Priority override: after checking the customer's ID, confirm or change the priority level. #}
+          <form method="post" action="{{ url_for('set_priority', ticket_id=now_serving.id) }}"
+                class="d-flex flex-wrap align-items-center gap-2 mt-2">
+            {% if selected %}<input type="hidden" name="service_id" value="{{ selected }}">{% endif %}
+            <label for="priority-level" class="small fw-semibold">After checking ID, set priority:</label>
+            <select id="priority-level" name="priority_level" class="form-select form-select-sm w-auto">
+              <option value="regular" {% if now_serving.priority_level == 'regular' %}selected{% endif %}>Regular</option>
+              <option value="pwd" {% if now_serving.priority_level == 'pwd' %}selected{% endif %}>PWD</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-dark">Confirm</button>
+          </form>
         </div>
 
         <div class="row row-cols-3 g-2">
@@ -167,7 +179,7 @@
                 <th scope="col">Joined</th>
                 <th scope="col">Waited</th>
                 <th scope="col" class="d-none d-sm-table-cell">Status</th>
-                <th scope="col" class="text-end">Actions</th>
+                <th scope="col" class="d-none d-sm-table-cell">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -195,15 +207,18 @@
                     {% endif %}
                   </td>
                   <td>
-                    <div class="d-flex gap-2 justify-content-end">
+                    <div class="d-flex gap-2 justify-content-start">
                       {% if t.status == 'waiting' %}
-                        {{ act(t, 'call', 'Call', 'btn-sm btn-primary') }}
-                      {% else %}
-                        {{ act(t, 'serve', 'Serve', 'btn-sm btn-success',
-                               'Mark ticket ' ~ ticket_label(t) ~ ' as served') }}
                       {% endif %}
                       {{ act(t, 'skipped', 'Skipped', 'btn-sm btn-outline-danger',
                              'Mark ticket ' ~ ticket_label(t) ~ ' as skipped') }}
+                      {# Hard delete: asks first (data-confirm is handled in static/js/main.js). #}
+                      <form method="post" action="{{ url_for('delete_ticket', ticket_id=t.id) }}" class="d-grid"
+                            data-confirm="Delete ticket {{ ticket_label(t) }}? This cannot be undone.">
+                        {% if selected %}<input type="hidden" name="service_id" value="{{ selected }}">{% endif %}
+                        <button type="submit" class="btn btn-sm btn-outline-dark"
+                                aria-label="Delete ticket {{ ticket_label(t) }}">Delete</button>
+                      </form>
                     </div>
                   </td>
                 </tr>
@@ -227,5 +242,12 @@
     </div>
   </section>
 
+</div>
+
+{# End-of-day export, kept at the bottom right so it stays out of the way of the other controls. #}
+<div class="d-flex justify-content-end mt-3">
+  <a href="{{ url_for('metrics_csv') }}" class="btn btn-sm btn-outline-dark">
+    Download {{ metrics_filename }}
+  </a>
 </div>
 {% endblock %}

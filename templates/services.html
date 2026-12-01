@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Manage services · YourApp{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h1 class="h3 mb-0">Manage services</h1>
+  <a href="{{ url_for('staff_dashboard') }}" class="btn btn-sm btn-outline-dark">Back to dashboard</a>
+</div>
+
+{# ── Create ── #}
+<section class="card mb-3" aria-labelledby="add-title">
+  <div class="card-body">
+    <h2 id="add-title" class="h6 text-uppercase mb-3">Add a service</h2>
+    <form method="post" action="{{ url_for('service_create') }}" class="row g-2 align-items-end">
+      <div class="col-12 col-md">
+        <label for="new-name" class="form-label">Name</label>
+        <input id="new-name" name="name" class="form-control" maxlength="80" required>
+      </div>
+      <div class="col-6 col-md-3">
+        <label for="new-minutes" class="form-label">Average minutes</label>
+        <input id="new-minutes" name="avg_minutes" type="number" min="1" class="form-control" required>
+      </div>
+      <div class="col-6 col-md-auto d-grid">
+        <button type="submit" class="btn btn-dark">Add service</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+{# ── List, update, delete ── #}
+<section class="card" aria-labelledby="list-title">
+  <div class="card-body">
+    <h2 id="list-title" class="h6 text-uppercase mb-3">Services</h2>
+
+    {% if services %}
+      <div class="table-responsive">
+        <table class="table align-middle text-nowrap mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Average minutes</th>
+              <th scope="col">Active</th>
+              <th scope="col">Tickets</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in services %}
+              <tr>
+                {# The inputs sit in their own cells and belong to the Save form below through form="edit-ID". #}
+                <td>
+                  <input form="edit-{{ s.id }}" name="name" value="{{ s.name }}" maxlength="80" required
+                         class="form-control form-control-sm" aria-label="Name of {{ s.name }}">
+                </td>
+                <td>
+                  <input form="edit-{{ s.id }}" name="avg_minutes" type="number" min="1"
+                         value="{{ s.avg_minutes }}" required style="min-width: 5rem;"
+                         class="form-control form-control-sm" aria-label="Average minutes for {{ s.name }}">
+                </td>
+                <td>
+                  <div class="form-check">
+                    <input form="edit-{{ s.id }}" class="form-check-input" type="checkbox"
+                           id="active-{{ s.id }}" name="active" {% if s.active %}checked{% endif %}>
+                    <label class="form-check-label" for="active-{{ s.id }}">Active</label>
+                  </div>
+                </td>
+                <td>{{ s.tickets|length }}</td>
+                <td>
+                  <div class="d-flex gap-2 justify-content-end">
+                    <form id="edit-{{ s.id }}" method="post" action="{{ url_for('service_edit', service_id=s.id) }}">
+                      <button type="submit" class="btn btn-sm btn-primary"
+                              aria-label="Save {{ s.name }}">Save</button>
+                    </form>
+                    <form method="post" action="{{ url_for('service_delete', service_id=s.id) }}"
+                          data-confirm="Delete service “{{ s.name }}”? This cannot be undone.">
+                      <button type="submit" class="btn btn-sm btn-outline-danger"
+                              aria-label="Delete {{ s.name }}">Delete</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="text-center text-muted border rounded py-5">
+        <p class="fs-5 mb-1">No services yet.</p>
+        <p class="small mb-0">Add one above.</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

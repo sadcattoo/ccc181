@@ -4,13 +4,15 @@ Run it with:
     flask --app app run --debug
 then open http://127.0.0.1:5000
 """
+import csv
+import io
 import os
 from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
-from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
 from flask_migrate import Migrate
-from sqlalchemy import func
+from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
@@ -96,11 +98,11 @@ def ticket(ticket_id):
 @app.post("/queue/<int:ticket_id>/leave")
 def leave(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    if t.status in ("waiting", "called"):
-        t.status = "left"
+    if t.status == "waiting":
+        t.status = "left"  # soft delete: the row stays for reports
         db.session.commit()
-        flash("You left the queue.", "success")
-    return redirect(url_for("ticket", ticket_id=t.id))
+    flash("You left the queue.", "info")
+    return redirect(url_for("index"))
 
 
 @app.get("/queue/<int:ticket_id>/status.json")
@@ -115,9 +117,14 @@ def all_services():
     return db.session.scalars(db.select(Service).order_by(Service.name)).all()
 
 
+def active_services():
+    stmt = db.select(Service).filter_by(active=True).order_by(Service.name)
+    return db.session.scalars(stmt).all()
+
+
 @app.get("/join")
 def join_form():
-    return render_template("join.html", services=all_services(), form={}, errors={})
+    return render_template("join.html", services=active_services(), form={}, errors={})
 
 
 @app.post("/join")
@@ -128,14 +135,14 @@ def join():
     priority_level = form.get("priority_level", "regular")
 
     errors = {}
-    if service is None:
+    if service is None or not service.active:
         errors["service_id"] = "Choose a service."
     if priority_level not in ("regular", "pwd"):
         errors["priority_level"] = "Choose regular or PWD."
 
     if errors:
         flash("Please fix the highlighted fields.", "danger")
-        return render_template("join.html", services=all_services(),
+        return render_template("join.html", services=active_services(),
                                form=form, errors=errors), 400
 
 
@@ -147,7 +154,7 @@ def join():
     except IntegrityError:
         db.session.rollback()
         flash("Something went wrong saving your ticket. Please try again.", "danger")
-        return render_template("join.html", services=all_services(),
+        return render_template("join.html", services=active_services(),
                                form=form, errors={}), 409
 
     flash(f"You joined the queue. Your ticket is #{ticket.id}.", "success")
@@ -165,7 +172,7 @@ def ticket_service(t):
 
 @app.template_global()
 def ticket_label(t):
-    
+
     return f"{t.service.name[:1].upper()}-{t.id}"
 
 
@@ -198,14 +205,14 @@ def back_to_dashboard():
 
 
 def call_ticket(t, counter):
-    
+
     busy = serving_at(counter)
     if busy is not None and busy.id != t.id:
         flash(f"Counter {counter} is still serving {ticket_label(busy)}. "
               "Complete or skip it first.", "warning")
         return
     t.status = "called"
-    t.called_at = func.now()
+    t.called_at = func.now()  # the database fills in the time
     db.session.commit()
     session["serving"] = {**session.get("serving", {}), str(counter): t.id}
     flash(f"Calling {ticket_label(t)} to Counter {counter}.", "info")
@@ -248,7 +255,8 @@ def staff_dashboard():
         counts=counts, waiting=waiting, total=sum(counts.values()),
         now_serving=serving_at(counter), counter=counter, counters=COUNTERS,
         clerk=CLERK, served_count=served_count,
-        avg_wait=round(avg_seconds / 60) if avg_seconds is not None else None)
+        avg_wait=round(avg_seconds / 60) if avg_seconds is not None else None,
+        metrics_filename=metrics_filename())
 
 
 @app.post("/staff/counter")
@@ -262,11 +270,11 @@ def set_counter():
 @app.post("/staff/call-next/<int:service_id>")
 def call_next(service_id):
     service = db.get_or_404(Service, service_id)
-    next_ticket = db.session.scalar(
-        db.select(Ticket)
-        .where(Ticket.service_id == service_id, Ticket.status == "waiting")
-        .order_by(Ticket.created_at, Ticket.id)
-        .limit(1))
+    stmt = (db.select(Ticket)
+            .filter_by(service_id=service_id, status="waiting")
+            .order_by(Ticket.created_at)
+            .limit(1))
+    next_ticket = db.session.scalar(stmt)
     if next_ticket is not None:
         call_ticket(next_ticket, current_counter())
     else:
@@ -274,11 +282,15 @@ def call_next(service_id):
     return back_to_dashboard()
 
 
+STAFF_ACTIONS = {"call": "called", "serve": "served", "skipped": "skipped"}
+
+
 @app.post("/staff/tickets/<int:ticket_id>/<action>")
 def staff_action(ticket_id, action):
-    t = find_ticket(ticket_id)
-    if t is None or action not in ("call", "serve", "skipped", "verify"):
+    new_status = STAFF_ACTIONS.get(action)
+    if new_status is None and action != "verify":
         abort(404)
+    t = db.get_or_404(Ticket, ticket_id)
 
     if action == "verify":
         t.verified_by = get_clerk().id
@@ -287,13 +299,166 @@ def staff_action(ticket_id, action):
         flash(f"{ticket_label(t)} verified.", "success")
     elif t.status not in ("waiting", "called"):
         flash(f"{ticket_label(t)} is already {t.status}.", "warning")
-    elif action == "call":
-        call_ticket(t, current_counter())
+    elif new_status == "called":
+        call_ticket(t, current_counter())  # sets status and called_at
     else:
-        t.status = "served" if action == "serve" else "skipped"
+        t.status = new_status
         db.session.commit()
-        flash(f"{ticket_label(t)} marked {t.status}.", "info")
+        flash(f"Ticket #{ticket_id} marked {new_status}.", "info")
     return back_to_dashboard()
+
+
+@app.post("/staff/tickets/<int:ticket_id>/delete")
+def delete_ticket(ticket_id):
+    t = db.get_or_404(Ticket, ticket_id)
+    db.session.delete(t)  # hard delete: the row is gone for good
+    db.session.commit()
+    flash(f"Ticket #{ticket_id} was deleted.", "warning")
+    return back_to_dashboard()
+
+""" to change the priority level of a ticket """
+@app.post("/staff/tickets/<int:ticket_id>/priority")
+def set_priority(ticket_id):
+    t = db.get_or_404(Ticket, ticket_id)
+    priority_level = request.form.get("priority_level")
+    if priority_level not in ("regular", "pwd"):
+        flash("Choose regular or PWD.", "danger")
+    elif t.status not in ("waiting", "called"):
+        flash(f"{ticket_label(t)} is already {t.status}.", "warning")
+    else:
+        t.priority_level = priority_level
+        t.verified_by = get_clerk().id  # the clerk who checked the ID
+        t.verified_at = func.now()
+        db.session.commit()
+        flash(f"{ticket_label(t)} priority set to {priority_level.upper()} after ID check.", "success")
+    return back_to_dashboard()
+
+
+def metrics_filename():
+    return f"performance_metrics_{datetime.now(PH_TIME):%Y-%m-%d}.csv"
+
+
+@app.get("/staff/metrics.csv")
+def metrics_csv():
+    start = datetime.now(PH_TIME).replace(hour=0, minute=0, second=0, microsecond=0)
+    joined_today = and_(Ticket.created_at >= start, Ticket.created_at < start + timedelta(days=1))
+    served = Ticket.status.in_(["served", "completed"])
+    wait = func.extract("epoch", Ticket.called_at - Ticket.created_at)  # seconds from joining to being called
+
+    (total, n_served, n_skipped, n_left, n_waiting, n_called,
+     n_pwd, n_regular, n_verified, avg_seconds) = db.session.execute(
+        db.select(
+            func.count(),
+            func.count().filter(served),
+            func.count().filter(Ticket.status == "skipped"),
+            func.count().filter(Ticket.status == "left"),
+            func.count().filter(Ticket.status == "waiting"),
+            func.count().filter(Ticket.status == "called"),
+            func.count().filter(Ticket.priority_level == "pwd"),
+            func.count().filter(Ticket.priority_level == "regular"),
+            func.count().filter(Ticket.verified_at.is_not(None)),
+            func.avg(wait),
+        ).where(joined_today)).one()
+
+    by_service = db.session.execute(
+        db.select(
+            Service.name,
+            func.count(Ticket.id),
+            func.count(Ticket.id).filter(served),
+            func.count(Ticket.id).filter(Ticket.status == "skipped"),
+            func.count(Ticket.id).filter(Ticket.status == "left"),
+            func.avg(wait),
+        )
+        .select_from(Service)
+        .outerjoin(Ticket, and_(Ticket.service_id == Service.id, joined_today))
+        .group_by(Service.id, Service.name)
+        .order_by(Service.name)).all()
+
+    def minutes(seconds):
+        return f"{seconds / 60:.1f}" if seconds is not None else "N/A"
+
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["Metric", "Value"])
+    w.writerow(["Report date", f"{start:%Y-%m-%d}"])
+    w.writerow(["Generated at (Philippine time)", f"{datetime.now(PH_TIME):%Y-%m-%d %H:%M}"])
+    w.writerow(["Total tickets joined", total])
+    w.writerow(["Total served", n_served])
+    w.writerow(["Total skipped", n_skipped])
+    w.writerow(["Total left the queue", n_left])
+    w.writerow(["Still waiting", n_waiting])
+    w.writerow(["Still being served", n_called])
+    w.writerow(["Average wait time (minutes)", minutes(avg_seconds)])
+    w.writerow(["Priority (PWD) tickets", n_pwd])
+    w.writerow(["Regular tickets", n_regular])
+    w.writerow(["Priority ratio (% of tickets that are PWD)",
+                f"{n_pwd / total * 100:.1f}" if total else "N/A"])
+    w.writerow(["Tickets with ID verified", n_verified])
+    w.writerow([])
+    w.writerow(["By service"])
+    w.writerow(["Service", "Tickets", "Served", "Skipped", "Left", "Average wait (minutes)"])
+    for name, n, s, sk, lf, avg in by_service:
+        w.writerow([name, n, s, sk, lf, minutes(avg)])
+
+    # the BOM lets Excel read the file as UTF-8
+    return Response("﻿" + out.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{metrics_filename()}"'})
+
+
+@app.get("/staff/services")
+def services_list():
+    return render_template("services.html", services=all_services())
+
+
+@app.post("/staff/services")
+def service_create():
+    name = request.form.get("name", "").strip()
+    minutes = request.form.get("avg_minutes", type=int)
+    if not name or len(name) > 80 or not minutes or minutes <= 0:
+        flash("Enter a name (up to 80 characters) and minutes greater than 0.", "danger")
+        return redirect(url_for("services_list"))
+    db.session.add(Service(name=name, avg_minutes=minutes))
+    try:
+        db.session.commit()
+        flash(f"Service “{name}” added.", "success")
+    except IntegrityError:
+        db.session.rollback()
+        flash(f"A service named “{name}” already exists.", "danger")
+    return redirect(url_for("services_list"))
+
+
+@app.post("/staff/services/<int:service_id>")
+def service_edit(service_id):
+    s = db.get_or_404(Service, service_id)
+    name = request.form.get("name", "").strip()
+    minutes = request.form.get("avg_minutes", type=int)
+    if not name or len(name) > 80 or not minutes or minutes <= 0:
+        flash("Enter a name (up to 80 characters) and minutes greater than 0.", "danger")
+        return redirect(url_for("services_list"))
+    s.name = name
+    s.avg_minutes = minutes
+    # an unticked checkbox is not sent at all
+    s.active = request.form.get("active") == "on"
+    try:
+        db.session.commit()
+        flash(f"Service “{name}” updated.", "success")
+    except IntegrityError:
+        db.session.rollback()
+        flash(f"A service named “{name}” already exists.", "danger")
+    return redirect(url_for("services_list"))
+
+
+@app.post("/staff/services/<int:service_id>/delete")
+def service_delete(service_id):
+    s = db.get_or_404(Service, service_id)
+    name = s.name
+    if s.tickets:
+        flash(f"“{name}” has tickets, so it cannot be deleted. Turn it off instead.", "danger")
+        return redirect(url_for("services_list"))
+    db.session.delete(s)
+    db.session.commit()
+    flash(f"Service “{name}” deleted.", "warning")
+    return redirect(url_for("services_list"))
 
 
 @app.route("/hello")
