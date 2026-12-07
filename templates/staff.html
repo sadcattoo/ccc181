@@ -186,7 +186,7 @@
               {% for t in queue %}
                 <tr class="{% if t.status == 'called' %}table-primary{% endif %}">
                   <th scope="row" class="fs-5">
-                    {{ ticket_label(t) }}
+                    {{ t.label }}
                     <div class="d-sm-none">
                       {% if t.status == 'called' %}
                         <span class="badge text-bg-primary">Called</span>
@@ -195,7 +195,7 @@
                       {% endif %}
                     </div>
                   </th>
-                  <td class="d-none d-sm-table-cell">{{ t.service.name }}</td>
+                  <td class="d-none d-sm-table-cell">{{ t.service }}</td>
                   <td class="d-none d-sm-table-cell">{{ t.priority_level|upper }}</td>
                   <td>{{ t.created_at|local }}</td>
                   <td>{{ t.created_at|minutes_since }} min</td>
@@ -211,13 +211,13 @@
                       {% if t.status == 'waiting' %}
                       {% endif %}
                       {{ act(t, 'skipped', 'Skipped', 'btn-sm btn-outline-danger',
-                             'Mark ticket ' ~ ticket_label(t) ~ ' as skipped') }}
+                             'Mark ticket ' ~ t.label ~ ' as skipped') }}
                       {# Hard delete: asks first (data-confirm is handled in static/js/main.js). #}
                       <form method="post" action="{{ url_for('delete_ticket', ticket_id=t.id) }}" class="d-grid"
-                            data-confirm="Delete ticket {{ ticket_label(t) }}? This cannot be undone.">
+                            data-confirm="Delete ticket {{ t.label }}? This cannot be undone.">
                         {% if selected %}<input type="hidden" name="service_id" value="{{ selected }}">{% endif %}
                         <button type="submit" class="btn btn-sm btn-outline-dark"
-                                aria-label="Delete ticket {{ ticket_label(t) }}">Delete</button>
+                                aria-label="Delete ticket {{ t.label }}">Delete</button>
                       </form>
                     </div>
                   </td>

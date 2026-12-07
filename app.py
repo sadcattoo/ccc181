@@ -16,6 +16,7 @@ from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
+from queries import waiting_list
 
 load_dotenv()
 
@@ -221,12 +222,7 @@ def call_ticket(t, counter):
 @app.get("/staff")
 def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
-    stmt = (db.select(Ticket)
-            .where(Ticket.status.in_(["waiting", "called"]))
-            .order_by(Ticket.created_at))
-    if service_id:
-        stmt = stmt.where(Ticket.service_id == service_id)
-    queue = db.session.scalars(stmt).all()
+    queue = waiting_list(service_id)  # one JOIN query for the whole queue
 
     services = all_services()
     counts = {s.id: 0 for s in services}
