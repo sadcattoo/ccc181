@@ -14,13 +14,13 @@
 | MQ-02 | A customer can join the queue for a service by tapping a button. | Must | **Yes** | Built (Week 3) |
 | MQ-03 | Scan QR code on paper ticket to launch queue tracker. | Won't | **Yes** | Dropped |
 | MQ-04 | A customer can see their ticket number, status, and how many people are ahead of them. | Must | **Yes** | Built (Week 3) |
-| MQ-05 ★ | A customer can receive audio chime and high-contrast screen call out | Could | **Yes** | Later |
+| MQ-05 ★ | A customer can receive audio chime and high-contrast screen call out | Could | **Yes** | Dropped |
 | MQ-06 | A customer can leave the queue before being called. | Must | **Yes** | Built (Week 3) |
 | MQ-07 | A clerk/staff member can call the next waiting ticket for a service. | Must | **Yes** | Built (Week 3) |
 | MQ-08 | A clerk/staff member can mark a called ticket as served, completed, or skipped. | Must | **Yes** | Built (Week 3) |
 | MQ-09 | A clerk/staff member can verify PWD/priority ticket details and status | Must | **Yes** | Built (Week 3) |
-| MQ-10 ★ | A clerk/staff can manually adjust or override a ticket's priority level upon physically verifying a customer's ID at the counter. | Should | **Yes** | Later |
-| MQ-11 ★ | A clerk/staff can export end-of-day queue performance metrics (average wait time, total served, priority ratio, total skipped) to CSV/PDF. | Should | **Yes** | This week |
+| MQ-10 ★ | A clerk/staff can manually adjust or override a ticket's priority level upon physically verifying a customer's ID at the counter. | Should | **Yes** | Built (Week 4) |
+| MQ-11 ★ | A clerk/staff can export end-of-day queue performance metrics (average wait time, total served, priority ratio, total skipped) to CSV/PDF. | Should | **Yes** | Built (Week 4) |
 
 
 ## Non-functional requirements
@@ -38,7 +38,7 @@ A non-functional requirement says **how well** the app must work. Write at least
 
 
 ### MVP
-- MQ-01, MQ-02, MQ-04, MQ-05, MQ-06, MQ-07, MQ-08, MQ-09, NFR-01, NFR-02, NFR-03, NFR-04, NFR-05
+- MQ-01, MQ-02, MQ-04, MQ-05, MQ-06, MQ-07, MQ-08, MQ-09, MQ-10, MQ-11, NFR-01, NFR-02, NFR-03, NFR-04, NFR-05
 ### Out of scope
 - **MQ-03 (QR Code Integration)**, since customers can already reach the tracker without it. 
 
