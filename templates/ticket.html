@@ -36,9 +36,9 @@
           </div>
           <p id="status-message" class="fs-4 fw-semibold mb-0">
             {% if ticket.status == 'waiting' %}
-              {% if ahead == 0 %}You're next!
-              {% elif ahead == 1 %}1 person ahead of you
-              {% else %}{{ ahead }} people ahead of you{% endif %}
+              {% if position == 1 %}You're next!
+              {% elif position %}You are number {{ position }} of {{ in_line }} in line
+              {% else %}You are in line.{% endif %}
             {% elif ticket.status == 'called' %}
               It's your turn. Please go to the counter.
             {% elif ticket.status in ('served', 'completed') %}
@@ -102,9 +102,8 @@
   function messageFor(data) {
     switch (data.status) {
       case "waiting":
-        if (data.ahead === 0) return "You're next!";
-        if (data.ahead === 1) return "1 person ahead of you";
-        return `${data.ahead} people ahead of you`;
+        if (data.position === 1) return "You're next!";
+        return `You are number ${data.position} of ${data.in_line} in line`;
       case "called":
         return "It's your turn. Please go to the counter.";
       case "served":

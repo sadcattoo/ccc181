@@ -3,11 +3,7 @@ from sqlalchemy import text
 
 from models import Ticket, db
 
-# Staff dashboard: every waiting or called ticket with its customer and service,
-# in ONE query (three tables joined) instead of one query per row (N+1).
-# Our users table has no name column (customers join anonymously), so the
-# users join gives the customer id; the label (e.g. R-12) is built in SQL so the
-# template does not need to load each ticket's service.
+
 WAITING_LIST = text("""
     SELECT t.id,
            u.id    AS customer_id,
@@ -28,3 +24,22 @@ WAITING_LIST = text("""
 def waiting_list(service_id=None):
     """Rows you can read like dicts: row.label, row.service, row.status ..."""
     return db.session.execute(WAITING_LIST, {"service_id": service_id}).mappings().all()
+
+
+POSITION = text("""
+    WITH line AS (
+        SELECT id,
+               ROW_NUMBER() OVER (PARTITION BY service_id
+                                  ORDER BY (priority_level = 'pwd') DESC, created_at, id) AS position,
+               COUNT(*)     OVER (PARTITION BY service_id)                                   AS in_line
+        FROM tickets
+        WHERE status = 'waiting'
+    )
+    SELECT position, in_line FROM line WHERE id = :ticket_id
+""")
+
+
+def queue_position(ticket_id):
+    """Return (position, in_line) for a waiting ticket, or (None, None) if it is not waiting."""
+    row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()
+    return (row.position, row.in_line) if row else (None, None)

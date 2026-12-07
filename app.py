@@ -16,7 +16,7 @@ from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
-from queries import waiting_list
+from queries import queue_position, waiting_list
 
 load_dotenv()
 
@@ -70,16 +70,6 @@ def index():
     return render_template("index.html", name="Sadcattooo", tickets=tickets)
 
 
-def people_ahead(t):
-    """Count tickets still waiting for the same service that joined before t."""
-    stmt = (db.select(func.count())
-            .select_from(Ticket)
-            .where(Ticket.service_id == t.service_id,
-                   Ticket.status == "waiting",
-                   Ticket.created_at < t.created_at))
-    return db.session.scalar(stmt)
-
-
 def latest_called(t):
     """The most recently called ticket for the same service as t (or None)."""
     return db.session.scalar(
@@ -92,8 +82,10 @@ def latest_called(t):
 @app.get("/queue/<int:ticket_id>")
 def ticket(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
+    position, in_line = queue_position(t.id)
     return render_template("ticket.html", ticket=t, service=t.service,
-                           ahead=people_ahead(t), now_serving=latest_called(t))
+                           position=position, in_line=in_line,
+                           now_serving=latest_called(t))
 
 
 @app.post("/queue/<int:ticket_id>/leave")
@@ -110,7 +102,8 @@ def leave(ticket_id):
 def ticket_status(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
     serving = latest_called(t)
-    return {"status": t.status, "ahead": people_ahead(t),
+    position, in_line = queue_position(t.id)
+    return {"status": t.status, "position": position, "in_line": in_line,
             "now_serving": ticket_label(serving) if serving else None}
 
 
