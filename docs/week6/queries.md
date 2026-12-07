@@ -40,4 +40,4 @@ people are waiting, and the template no longer touches the ORM per row.
 SELECT count(*) FROM tickets WHERE status IN ('waiting', 'called');
 ```
 
-Result: 3. Rows on the dashboard: TODO. They match: TODO (yes/no).
+Result: 3. Rows on the dashboard: 3. They match: yes.
