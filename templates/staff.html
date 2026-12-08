@@ -186,12 +186,13 @@
                 <tr class="{% if t.status == 'called' %}table-primary{% endif %}">
                   <th scope="row" class="fs-5">
                     {{ t.label }}
-                    {% if t.waiting_long %}<span class="badge text-bg-danger fs-6 align-middle">Waiting long</span>{% endif %}
                     <div class="d-sm-none">
                       {% if t.status == 'called' %}
                         <span class="badge text-bg-primary">Called</span>
                       {% else %}
-                        <span class="badge text-bg-warning">Waiting</span>
+                        {# still status 'waiting' in the database, just flagged as longer than the average wait #}
+                        {% if t.waiting_long %}<span class="badge text-bg-danger">Waiting long</span>
+                        {% else %}<span class="badge text-bg-warning">Waiting</span>{% endif %}
                       {% endif %}
                     </div>
                   </th>
@@ -202,7 +203,9 @@
                     {% if t.status == 'called' %}
                       <span class="badge text-bg-primary">Called</span>
                     {% else %}
-                      <span class="badge text-bg-warning">Waiting</span>
+                      {# still status 'waiting' in the database, just flagged as longer than the average wait #}
+                      {% if t.waiting_long %}<span class="badge text-bg-danger">Waiting long</span>
+                      {% else %}<span class="badge text-bg-warning">Waiting</span>{% endif %}
                     {% endif %}
                   </td>
                   <td>
