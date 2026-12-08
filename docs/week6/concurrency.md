@@ -14,7 +14,7 @@ What happened: terminal 1 got ticket **9**. Terminal 2 ran the same `SELECT` and
 **waited** with no result, because terminal 1's transaction had locked row 9. It
 could only continue after terminal 1 ran `COMMIT;`.
 
-![FOR UPDATE](screenshots/for-update.png)
+![FOR UPDATE](screenshots/concurrency-for-update.png)
 
 ### 2. With `FOR UPDATE SKIP LOCKED`
 
@@ -24,7 +24,7 @@ What happened: terminal 1 got ticket **9** and kept it locked. Terminal 2 did **
 wait: it skipped the locked row 9 and returned the next waiting ticket, **12**, right
 away. Two clerks pressing Call next at the same moment get two different tickets.
 
-![SKIP LOCKED](screenshots/skip-locked.png)
+![SKIP LOCKED](screenshots/concurrency-skip-locked.png)
 
 ## A race in our own setting
 
