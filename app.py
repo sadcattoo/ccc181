@@ -16,7 +16,7 @@ from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
-from queries import queue_position, waiting_list
+from queries import daily_summary, end_of_day, queue_position, services_today, waiting_list
 
 load_dotenv()
 
@@ -28,7 +28,7 @@ app.config["SQLALCHEMY_ECHO"] = os.environ.get("SQLALCHEMY_ECHO") == "1"
 db.init_app(app)
 migrate = Migrate(app, db)
 
-PH_TIME = timezone(timedelta(hours=8))  # Philippine time has no daylight saving
+PH_TIME = timezone(timedelta(hours=8))
 
 
 @app.template_filter("local")
@@ -140,6 +140,9 @@ def join():
                                form=form, errors=errors), 400
 
 
+    # service is ticket type diri
+    priority_level = "pwd" if service.name == PRIORITY_SERVICE["pwd"] else "regular"
+
     customer = User(role="customer")
     ticket = Ticket(user=customer, service=service, priority_level=priority_level)
     db.session.add(ticket)
@@ -244,8 +247,13 @@ def staff_dashboard():
         counts=counts, waiting=waiting, total=sum(counts.values()),
         now_serving=serving_at(counter), counter=counter, counters=COUNTERS,
         clerk=CLERK, served_count=served_count,
-        avg_wait=round(avg_seconds / 60) if avg_seconds is not None else None,
-        metrics_filename=metrics_filename())
+        avg_wait=round(avg_seconds / 60) if avg_seconds is not None else None)
+
+
+@app.get("/staff/reports")
+def staff_reports():
+    return render_template("reports.html", days=daily_summary(),
+                           services=services_today(), eod=end_of_day())
 
 
 @app.post("/staff/counter")
@@ -305,6 +313,14 @@ def delete_ticket(ticket_id):
     flash(f"Ticket #{ticket_id} was deleted.", "warning")
     return back_to_dashboard()
 
+# priority level = 1 service lang
+PRIORITY_SERVICE = {"regular": "Regular", "pwd": "Priority"}
+
+
+def service_named(name):
+    return db.session.scalar(db.select(Service).filter_by(name=name))
+
+
 """ to change the priority level of a ticket """
 @app.post("/staff/tickets/<int:ticket_id>/priority")
 def set_priority(ticket_id):
@@ -314,7 +330,10 @@ def set_priority(ticket_id):
         flash("Choose regular or PWD.", "danger")
     elif t.status not in ("waiting", "called"):
         flash(f"{ticket_label(t)} is already {t.status}.", "warning")
+    elif (service := service_named(PRIORITY_SERVICE[priority_level])) is None:
+        flash(f"There is no “{PRIORITY_SERVICE[priority_level]}” service. Add it in Manage services.", "danger")
     else:
+        t.service = service
         t.priority_level = priority_level
         t.verified_by = get_clerk().id  # the clerk who checked the ID
         t.verified_at = func.now()

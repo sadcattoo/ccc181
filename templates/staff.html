@@ -175,7 +175,6 @@
               <tr>
                 <th scope="col">Ticket</th>
                 <th scope="col" class="d-none d-sm-table-cell">Type</th>
-                <th scope="col" class="d-none d-sm-table-cell">Priority</th>
                 <th scope="col">Joined</th>
                 <th scope="col">Waited</th>
                 <th scope="col" class="d-none d-sm-table-cell">Status</th>
@@ -187,6 +186,7 @@
                 <tr class="{% if t.status == 'called' %}table-primary{% endif %}">
                   <th scope="row" class="fs-5">
                     {{ t.label }}
+                    {% if t.waiting_long %}<span class="badge text-bg-danger fs-6 align-middle">Waiting long</span>{% endif %}
                     <div class="d-sm-none">
                       {% if t.status == 'called' %}
                         <span class="badge text-bg-primary">Called</span>
@@ -196,7 +196,6 @@
                     </div>
                   </th>
                   <td class="d-none d-sm-table-cell">{{ t.service }}</td>
-                  <td class="d-none d-sm-table-cell">{{ t.priority_level|upper }}</td>
                   <td>{{ t.created_at|local }}</td>
                   <td>{{ t.created_at|minutes_since }} min</td>
                   <td class="d-none d-sm-table-cell">
@@ -242,12 +241,5 @@
     </div>
   </section>
 
-</div>
-
-{# End-of-day export, kept at the bottom right so it stays out of the way of the other controls. #}
-<div class="d-flex justify-content-end mt-3">
-  <a href="{{ url_for('metrics_csv') }}" class="btn btn-sm btn-outline-dark">
-    Download {{ metrics_filename }}
-  </a>
 </div>
 {% endblock %}
