@@ -17,7 +17,8 @@ from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
 from queries import call_next as call_next_ticket
-from queries import daily_summary, end_of_day, queue_position, services_today, waiting_list
+from queries import (PRIORITY_SERVICE, daily_summary, end_of_day, get_clerk, queue_position,
+                     service_named, services_today, waiting_list)
 
 load_dotenv()
 
@@ -190,16 +191,6 @@ def serving_at(counter):
     return t if t is not None and t.status == "called" else None
 
 
-def get_clerk():
-    """The clerk user who verifies tickets; created the first time it is needed."""
-    clerk = db.session.scalar(db.select(User).where(User.role == "clerk").limit(1))
-    if clerk is None:
-        clerk = User(role="clerk")
-        db.session.add(clerk)
-        db.session.flush()
-    return clerk
-
-
 def back_to_dashboard():
 
     return redirect(url_for("staff_dashboard",
@@ -321,14 +312,6 @@ def delete_ticket(ticket_id):
     db.session.commit()
     flash(f"Ticket #{ticket_id} was deleted.", "warning")
     return back_to_dashboard()
-
-# priority level = 1 service lang
-PRIORITY_SERVICE = {"regular": "Regular", "pwd": "Priority"}
-
-
-def service_named(name):
-    return db.session.scalar(db.select(Service).filter_by(name=name))
-
 
 """ to change the priority level of a ticket """
 @app.post("/staff/tickets/<int:ticket_id>/priority")

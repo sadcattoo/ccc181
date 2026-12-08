@@ -1,7 +1,7 @@
 """SQL queries for the queue, written with text() and named parameters."""
 from sqlalchemy import text
 
-from models import Ticket, db
+from models import Service, Ticket, User, db
 
 
 WAITING_LIST = text("""
@@ -134,3 +134,20 @@ def call_next(service_id):
     t.called_at = db.func.now()
     db.session.commit()  # saves the change and releases the lock
     return t
+
+
+PRIORITY_SERVICE = {"regular": "Regular", "pwd": "Priority"}
+
+
+def service_named(name):
+    return db.session.scalar(db.select(Service).filter_by(name=name))
+
+
+def get_clerk():
+    """The clerk user who verifies tickets; created the first time it is needed."""
+    clerk = db.session.scalar(db.select(User).where(User.role == "clerk").limit(1))
+    if clerk is None:
+        clerk = User(role="clerk")
+        db.session.add(clerk)
+        db.session.flush()
+    return clerk
