@@ -17,8 +17,8 @@ from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
 from queries import call_next as call_next_ticket
-from queries import (PRIORITY_SERVICE, daily_summary, end_of_day, get_clerk, queue_position,
-                     service_named, services_today, waiting_list)
+from queries import (PRIORITY_SERVICE, daily_summary, end_of_day, get_clerk, is_waiting_long,
+                     queue_position, service_named, services_today, waiting_list)
 
 load_dotenv()
 
@@ -91,6 +91,7 @@ def ticket(ticket_id):
     position, in_line = queue_position(t.id)
     return render_template("ticket.html", ticket=t, service=t.service,
                            position=position, in_line=in_line,
+                           waiting_long=is_waiting_long(t.id),
                            now_serving=latest_called(t))
 
 
@@ -110,6 +111,7 @@ def ticket_status(ticket_id):
     serving = latest_called(t)
     position, in_line = queue_position(t.id)
     return {"status": t.status, "position": position, "in_line": in_line,
+            "waiting_long": is_waiting_long(t.id),
             "now_serving": ticket_label(serving) if serving else None}
 
 

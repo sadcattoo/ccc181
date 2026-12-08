@@ -30,9 +30,14 @@
         <div class="card-body text-center">
           <div class="mb-2">
             <span class="text-uppercase small fw-semibold me-2">Status</span>
-            <span id="status-badge" class="badge fs-6 {{ badge.get(ticket.status, 'text-bg-secondary') }}">
-              {{ ticket.status|replace('-', ' ')|capitalize }}
-            </span>
+            {# still 'waiting' in the database; flagged when longer than the average wait, like the dashboard #}
+            {% if waiting_long %}
+              <span id="status-badge" class="badge fs-6 text-bg-danger">Waiting long</span>
+            {% else %}
+              <span id="status-badge" class="badge fs-6 {{ badge.get(ticket.status, 'text-bg-secondary') }}">
+                {{ ticket.status|replace('-', ' ')|capitalize }}
+              </span>
+            {% endif %}
           </div>
           <p id="status-message" class="fs-4 fw-semibold mb-0">
             {% if ticket.status == 'waiting' %}
@@ -96,6 +101,7 @@
     "completed": { cls: "text-bg-success",   text: "Completed" },
     "skipped":   { cls: "text-bg-secondary", text: "Skipped" },
     "left":      { cls: "text-bg-secondary", text: "Left" },
+    "waiting_long": { cls: "text-bg-danger", text: "Waiting long" },
   };
   const BADGE_CLASSES = Object.values(BADGES).map(b => b.cls);
 
@@ -122,7 +128,8 @@
       const data = await res.json();
 
       const badge = document.getElementById("status-badge");
-      const info = BADGES[data.status] || BADGES["left"];
+      const key = data.status === "waiting" && data.waiting_long ? "waiting_long" : data.status;
+      const info = BADGES[key] || BADGES["left"];
       badge.classList.remove(...BADGE_CLASSES);
       badge.classList.add(info.cls);
       badge.textContent = info.text;

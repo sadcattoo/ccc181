@@ -44,6 +44,23 @@ POSITION = text("""
 """)
 
 
+WAITING_LONG = text("""
+    SELECT t.status = 'waiting'
+           AND t.created_at < now() - (
+               SELECT AVG(called_at - created_at)
+               FROM tickets
+               WHERE called_at IS NOT NULL
+           )
+    FROM tickets t
+    WHERE t.id = :ticket_id
+""")
+
+
+def is_waiting_long(ticket_id):
+    """Same rule as waiting_long on the dashboard: waiting longer than the average wait."""
+    return bool(db.session.execute(WAITING_LONG, {"ticket_id": ticket_id}).scalar())
+
+
 def queue_position(ticket_id):
     """Return (position, in_line) for a waiting ticket, or (None, None) if it is not waiting."""
     row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()

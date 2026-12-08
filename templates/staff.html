@@ -29,8 +29,9 @@
     .dash-queue .table { font-size: .85rem; }
     .dash-queue .table > :not(caption) > * > * { padding: .4rem .3rem; }
     .dash-queue .table th[scope="row"] { font-size: 1rem !important; }
-    .dash-queue .table .btn-sm { min-width: 44px; min-height: 44px;
+    .dash-queue .table .btn-sm { min-width: 44px; min-height: 44px; width: 100%;
                                  padding-left: .5rem; padding-right: .5rem; }
+    .dash-queue .table caption { white-space: normal; }  /* let the long caption wrap */
     .dash .btn, .dash .nav-link, .dash .form-select { min-height: 44px; }
     .dash-call .btn-lg { padding-top: .5rem; padding-bottom: .5rem; }
   }
@@ -175,10 +176,10 @@
               <tr>
                 <th scope="col">Ticket</th>
                 <th scope="col" class="d-none d-sm-table-cell">Type</th>
-                <th scope="col">Joined</th>
+                <th scope="col" class="d-none d-sm-table-cell">Joined</th>
                 <th scope="col">Waited</th>
                 <th scope="col" class="d-none d-sm-table-cell">Status</th>
-                <th scope="col" class="d-none d-sm-table-cell">Actions</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -197,7 +198,7 @@
                     </div>
                   </th>
                   <td class="d-none d-sm-table-cell">{{ t.service }}</td>
-                  <td>{{ t.created_at|local }}</td>
+                  <td class="d-none d-sm-table-cell">{{ t.created_at|local }}</td>
                   <td>{{ t.created_at|minutes_since }} min</td>
                   <td class="d-none d-sm-table-cell">
                     {% if t.status == 'called' %}
@@ -209,9 +210,8 @@
                     {% endif %}
                   </td>
                   <td>
-                    <div class="d-flex gap-2 justify-content-start">
-                      {% if t.status == 'waiting' %}
-                      {% endif %}
+                    {# phone: buttons stacked so the table stays narrow; wider screens: side by side #}
+                    <div class="d-flex flex-column flex-sm-row gap-2 justify-content-start">
                       {{ act(t, 'skipped', 'Skipped', 'btn-sm btn-outline-danger',
                              'Mark ticket ' ~ t.label ~ ' as skipped') }}
                       {# Hard delete: asks first (data-confirm is handled in static/js/main.js). #}
