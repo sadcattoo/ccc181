@@ -16,6 +16,7 @@ from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
+from queries import call_next as call_next_ticket
 from queries import daily_summary, end_of_day, queue_position, services_today, waiting_list
 
 load_dotenv()
@@ -267,15 +268,19 @@ def set_counter():
 @app.post("/staff/call-next/<int:service_id>")
 def call_next(service_id):
     service = db.get_or_404(Service, service_id)
-    stmt = (db.select(Ticket)
-            .filter_by(service_id=service_id, status="waiting")
-            .order_by(Ticket.created_at)
-            .limit(1))
-    next_ticket = db.session.scalar(stmt)
-    if next_ticket is not None:
-        call_ticket(next_ticket, current_counter())
-    else:
+    counter = current_counter()
+    busy = serving_at(counter)
+    if busy is not None:  # check the counter first, so we never lock a ticket we won't call
+        flash(f"Counter {counter} is still serving {ticket_label(busy)}. "
+              "Complete or skip it first.", "warning")
+        return back_to_dashboard()
+
+    t = call_next_ticket(service_id)  # one short transaction: lock, call, commit
+    if t is None:
         flash(f"No one is waiting for {service.name}.", "warning")
+    else:
+        session["serving"] = {**session.get("serving", {}), str(counter): t.id}
+        flash(f"Calling {ticket_label(t)} to Counter {counter}.", "info")
     return back_to_dashboard()
 
 

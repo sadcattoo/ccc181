@@ -113,3 +113,24 @@ END_OF_DAY = text("""
 
 def end_of_day():
     return db.session.execute(END_OF_DAY).mappings().one()
+
+
+# Call next (Part 5). FOR UPDATE SKIP LOCKED: the row we pick is locked until
+# commit(), and a second clerk pressing Call next at the same moment skips that
+# locked row and gets the next ticket, so two clerks never call the same person.
+# Order matches POSITION: PWD priority lane first, then first come, then id.
+def call_next(service_id):
+    """Call the next waiting ticket for a service. Two staff can never get the same one."""
+    stmt = (db.select(Ticket)
+            .filter_by(service_id=service_id, status="waiting")
+            .order_by((Ticket.priority_level == "pwd").desc(),
+                      Ticket.created_at, Ticket.id)
+            .limit(1)
+            .with_for_update(skip_locked=True))
+    t = db.session.scalars(stmt).first()
+    if t is None:
+        return None
+    t.status = "called"
+    t.called_at = db.func.now()
+    db.session.commit()  # saves the change and releases the lock
+    return t
