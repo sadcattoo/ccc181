@@ -14,13 +14,10 @@
 
 ## 2. Plan
 
-This week MerQueueRy moved from ORM lookups to real SQL: one join for the staff
-dashboard, a window function for the customer's place in line, reports with
-aggregates, a CTE, a LEFT JOIN and a subquery, a safe Call next with
-`FOR UPDATE SKIP LOCKED`, indexes measured with `EXPLAIN ANALYZE`, and a JSON REST API
-under `/api/v1` with its own resource, the **priority lane**. The plan lists the
-questions the app asks (who asks, which requirement, which kind of query) and the API
-endpoints.
+This week I replaced the ORM lookups on the dashboard with SQL queries, and added a
+Reports page for the clerk. I also made Call next safe when two clerks press it at the
+same time, added indexes, and built a JSON API under `/api/v1`. Our own API resource is
+the priority lane. `plan.md` has the questions the app asks and the endpoints I planned.
 
 - **Full plan:** [plan.md](plan.md)
 - **API documentation:** [docs/api.md](../api.md)

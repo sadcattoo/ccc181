@@ -28,47 +28,31 @@ add 2 to 3 minutes for the Flutter app and any fixes from the December 2 feedbac
 ## Answers to likely questions
 
 **Data: Why these tables and keys? What happens on delete?**
-Three tables: `users` (customer or clerk), `services` (the lanes, Regular and Priority)
-and `tickets`, which links a user to a service. A ticket has two foreign keys to
-`users`: `user_id` for the customer and `verified_by` for the clerk who checked the ID.
-All foreign keys use `ON DELETE RESTRICT`, so you cannot delete a service or a user that
-still has tickets; the app tells you to turn the service off (`active = false`) instead.
-When a customer leaves, the ticket is a soft delete (`status = 'left'`) so it still
-counts in reports. Only the clerk's Delete, and `DELETE /api/v1/tickets/{id}`, remove
-the row for good.
+We have users, services and tickets, and a ticket connects a user to a service. The
+foreign keys are RESTRICT, so you can't delete a service that still has tickets, you
+turn it off instead. When a customer leaves, the ticket just becomes `left`, so it
+still counts in the reports.
 
 **Queries: Walk me through this join. Where is your index used?**
-The dashboard query joins `tickets` to `services` (for the service name and the label
-like P-12) and to `users`, keeps the waiting and called tickets, and orders by `created_at`
-then `id` as a tiebreaker (position in line puts PWD first with `ROW_NUMBER`). One query replaces one query per row (N+1).
-The partial index `ix_tickets_waiting (service_id, created_at) WHERE status = 'waiting'`
-is used for the waiting line of one service: Call next, position in line and the
-dashboard. `EXPLAIN ANALYZE` changed from a Seq Scan (36.3 ms) to a Bitmap Index Scan
-on `ix_tickets_waiting` (17.6 ms).
+The dashboard joins tickets with services and users in one query, so it doesn't run
+one query per ticket. My index `ix_tickets_waiting` only holds waiting tickets, and
+it's used for the waiting line of a service. With it the query went from 36 ms to 18 ms.
 
 **Concurrency: What if two users do this at the same moment?**
-Two clerks pressing Call next: `FOR UPDATE SKIP LOCKED` locks the first ticket for one
-clerk and the other clerk skips it and gets the next one (shown in `concurrency.md`).
-Two staff adding the same service: `services.name` is UNIQUE, so the second insert
-fails and the app shows "already exists". Two customers joining at once each get their
-own `id` from the database, so numbers never repeat.
+If two clerks press Call next together, `SKIP LOCKED` gives them different tickets, I
+tested it in two terminals. If two staff add the same service, the UNIQUE name stops
+the second one.
 
 **API design: Why this status code? Why PATCH and not PUT?**
-201 + `Location` when a ticket is created, 204 with no body on delete, 400 when the body
-is not JSON or a query parameter is wrong, 422 when the JSON is fine but a field is not
-(with `errors` per field), 409 when the change is valid but not allowed from the
-ticket's current status (for example waiting → served), and 404 for a missing ticket or
-service. PATCH because we change only one field (`status` or `priority_level`); PUT
-would mean sending the whole ticket.
+422 means a field is wrong, and 409 means the request is fine but the ticket can't go
+there from its current status, like waiting to served. I use PATCH because I only
+change one field, PUT would mean sending the whole ticket.
 
 **Validation: What stops bad data if someone skips your form?**
-The API checks everything on the server: `service_id` must be an integer of an active
-service, `status` must be one of the six statuses and an allowed next step (`NEXT`),
-and `priority_level` must be `regular` or `pwd`. Behind that, the database has CHECK
-constraints on `status`, `priority_level`, `role`, `avg_minutes > 0` and
-`called_at >= created_at`, plus the foreign keys and the UNIQUE service name.
+The API checks every field on the server and returns 422 with the field that is wrong.
+And if something still gets through, the database has CHECK constraints on status and
+priority level.
 
 **Process: Show the issue, branch and pull request for this feature.**
-Issue #6 on GitHub, branch `feature/week6-api`, one commit per part ending in `(#6)`,
-and the pull request "Week 6: queries, reports and REST API for MerQueueRy" with
-`Closes #6`, merged into `main` and tagged `week6`.
+Issue #6, branch `feature/week6-api`, my commits end in `(#6)`, and PR #7 closes the
+issue.
