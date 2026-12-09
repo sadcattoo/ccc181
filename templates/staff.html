@@ -29,8 +29,9 @@
     .dash-queue .table { font-size: .85rem; }
     .dash-queue .table > :not(caption) > * > * { padding: .4rem .3rem; }
     .dash-queue .table th[scope="row"] { font-size: 1rem !important; }
-    .dash-queue .table .btn-sm { min-width: 44px; min-height: 44px;
+    .dash-queue .table .btn-sm { min-width: 44px; min-height: 44px; width: 100%;
                                  padding-left: .5rem; padding-right: .5rem; }
+    .dash-queue .table caption { white-space: normal; }  /* let the long caption wrap */
     .dash .btn, .dash .nav-link, .dash .form-select { min-height: 44px; }
     .dash-call .btn-lg { padding-top: .5rem; padding-bottom: .5rem; }
   }
@@ -175,49 +176,50 @@
               <tr>
                 <th scope="col">Ticket</th>
                 <th scope="col" class="d-none d-sm-table-cell">Type</th>
-                <th scope="col" class="d-none d-sm-table-cell">Priority</th>
-                <th scope="col">Joined</th>
+                <th scope="col" class="d-none d-sm-table-cell">Joined</th>
                 <th scope="col">Waited</th>
                 <th scope="col" class="d-none d-sm-table-cell">Status</th>
-                <th scope="col" class="d-none d-sm-table-cell">Actions</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
               {% for t in queue %}
                 <tr class="{% if t.status == 'called' %}table-primary{% endif %}">
                   <th scope="row" class="fs-5">
-                    {{ ticket_label(t) }}
+                    {{ t.label }}
                     <div class="d-sm-none">
                       {% if t.status == 'called' %}
                         <span class="badge text-bg-primary">Called</span>
                       {% else %}
-                        <span class="badge text-bg-warning">Waiting</span>
+                        {# still status 'waiting' in the database, just flagged as longer than the average wait #}
+                        {% if t.waiting_long %}<span class="badge text-bg-danger">Waiting long</span>
+                        {% else %}<span class="badge text-bg-warning">Waiting</span>{% endif %}
                       {% endif %}
                     </div>
                   </th>
-                  <td class="d-none d-sm-table-cell">{{ t.service.name }}</td>
-                  <td class="d-none d-sm-table-cell">{{ t.priority_level|upper }}</td>
-                  <td>{{ t.created_at|local }}</td>
+                  <td class="d-none d-sm-table-cell">{{ t.service }}</td>
+                  <td class="d-none d-sm-table-cell">{{ t.created_at|local }}</td>
                   <td>{{ t.created_at|minutes_since }} min</td>
                   <td class="d-none d-sm-table-cell">
                     {% if t.status == 'called' %}
                       <span class="badge text-bg-primary">Called</span>
                     {% else %}
-                      <span class="badge text-bg-warning">Waiting</span>
+                      {# still status 'waiting' in the database, just flagged as longer than the average wait #}
+                      {% if t.waiting_long %}<span class="badge text-bg-danger">Waiting long</span>
+                      {% else %}<span class="badge text-bg-warning">Waiting</span>{% endif %}
                     {% endif %}
                   </td>
                   <td>
-                    <div class="d-flex gap-2 justify-content-start">
-                      {% if t.status == 'waiting' %}
-                      {% endif %}
+                    {# phone: buttons stacked so the table stays narrow; wider screens: side by side #}
+                    <div class="d-flex flex-column flex-sm-row gap-2 justify-content-start">
                       {{ act(t, 'skipped', 'Skipped', 'btn-sm btn-outline-danger',
-                             'Mark ticket ' ~ ticket_label(t) ~ ' as skipped') }}
+                             'Mark ticket ' ~ t.label ~ ' as skipped') }}
                       {# Hard delete: asks first (data-confirm is handled in static/js/main.js). #}
                       <form method="post" action="{{ url_for('delete_ticket', ticket_id=t.id) }}" class="d-grid"
-                            data-confirm="Delete ticket {{ ticket_label(t) }}? This cannot be undone.">
+                            data-confirm="Delete ticket {{ t.label }}? This cannot be undone.">
                         {% if selected %}<input type="hidden" name="service_id" value="{{ selected }}">{% endif %}
                         <button type="submit" class="btn btn-sm btn-outline-dark"
-                                aria-label="Delete ticket {{ ticket_label(t) }}">Delete</button>
+                                aria-label="Delete ticket {{ t.label }}">Delete</button>
                       </form>
                     </div>
                   </td>
@@ -242,12 +244,5 @@
     </div>
   </section>
 
-</div>
-
-{# End-of-day export, kept at the bottom right so it stays out of the way of the other controls. #}
-<div class="d-flex justify-content-end mt-3">
-  <a href="{{ url_for('metrics_csv') }}" class="btn btn-sm btn-outline-dark">
-    Download {{ metrics_filename }}
-  </a>
 </div>
 {% endblock %}

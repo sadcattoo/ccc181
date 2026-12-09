@@ -16,6 +16,9 @@ from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError
 
 from models import Service, Ticket, User, db
+from queries import call_next as call_next_ticket
+from queries import (PRIORITY_SERVICE, daily_summary, end_of_day, get_clerk, is_waiting_long,
+                     queue_position, service_named, services_today, waiting_list)
 
 load_dotenv()
 
@@ -27,7 +30,11 @@ app.config["SQLALCHEMY_ECHO"] = os.environ.get("SQLALCHEMY_ECHO") == "1"
 db.init_app(app)
 migrate = Migrate(app, db)
 
-PH_TIME = timezone(timedelta(hours=8))  # Philippine time has no daylight saving
+from api import api  # noqa: E402
+
+app.register_blueprint(api)
+
+PH_TIME = timezone(timedelta(hours=8))
 
 
 @app.template_filter("local")
@@ -69,16 +76,6 @@ def index():
     return render_template("index.html", name="Sadcattooo", tickets=tickets)
 
 
-def people_ahead(t):
-    """Count tickets still waiting for the same service that joined before t."""
-    stmt = (db.select(func.count())
-            .select_from(Ticket)
-            .where(Ticket.service_id == t.service_id,
-                   Ticket.status == "waiting",
-                   Ticket.created_at < t.created_at))
-    return db.session.scalar(stmt)
-
-
 def latest_called(t):
     """The most recently called ticket for the same service as t (or None)."""
     return db.session.scalar(
@@ -91,8 +88,11 @@ def latest_called(t):
 @app.get("/queue/<int:ticket_id>")
 def ticket(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
+    position, in_line = queue_position(t.id)
     return render_template("ticket.html", ticket=t, service=t.service,
-                           ahead=people_ahead(t), now_serving=latest_called(t))
+                           position=position, in_line=in_line,
+                           waiting_long=is_waiting_long(t.id),
+                           now_serving=latest_called(t))
 
 
 @app.post("/queue/<int:ticket_id>/leave")
@@ -109,7 +109,9 @@ def leave(ticket_id):
 def ticket_status(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
     serving = latest_called(t)
-    return {"status": t.status, "ahead": people_ahead(t),
+    position, in_line = queue_position(t.id)
+    return {"status": t.status, "position": position, "in_line": in_line,
+            "waiting_long": is_waiting_long(t.id),
             "now_serving": ticket_label(serving) if serving else None}
 
 
@@ -145,6 +147,9 @@ def join():
         return render_template("join.html", services=active_services(),
                                form=form, errors=errors), 400
 
+
+    # service is ticket type diri
+    priority_level = "pwd" if service.name == PRIORITY_SERVICE["pwd"] else "regular"
 
     customer = User(role="customer")
     ticket = Ticket(user=customer, service=service, priority_level=priority_level)
@@ -188,16 +193,6 @@ def serving_at(counter):
     return t if t is not None and t.status == "called" else None
 
 
-def get_clerk():
-    """The clerk user who verifies tickets; created the first time it is needed."""
-    clerk = db.session.scalar(db.select(User).where(User.role == "clerk").limit(1))
-    if clerk is None:
-        clerk = User(role="clerk")
-        db.session.add(clerk)
-        db.session.flush()
-    return clerk
-
-
 def back_to_dashboard():
 
     return redirect(url_for("staff_dashboard",
@@ -221,12 +216,7 @@ def call_ticket(t, counter):
 @app.get("/staff")
 def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
-    stmt = (db.select(Ticket)
-            .where(Ticket.status.in_(["waiting", "called"]))
-            .order_by(Ticket.created_at))
-    if service_id:
-        stmt = stmt.where(Ticket.service_id == service_id)
-    queue = db.session.scalars(stmt).all()
+    queue = waiting_list(service_id)  # one JOIN query for the whole queue
 
     services = all_services()
     counts = {s.id: 0 for s in services}
@@ -255,8 +245,13 @@ def staff_dashboard():
         counts=counts, waiting=waiting, total=sum(counts.values()),
         now_serving=serving_at(counter), counter=counter, counters=COUNTERS,
         clerk=CLERK, served_count=served_count,
-        avg_wait=round(avg_seconds / 60) if avg_seconds is not None else None,
-        metrics_filename=metrics_filename())
+        avg_wait=round(avg_seconds / 60) if avg_seconds is not None else None)
+
+
+@app.get("/staff/reports")
+def staff_reports():
+    return render_template("reports.html", days=daily_summary(),
+                           services=services_today(), eod=end_of_day())
 
 
 @app.post("/staff/counter")
@@ -270,15 +265,19 @@ def set_counter():
 @app.post("/staff/call-next/<int:service_id>")
 def call_next(service_id):
     service = db.get_or_404(Service, service_id)
-    stmt = (db.select(Ticket)
-            .filter_by(service_id=service_id, status="waiting")
-            .order_by(Ticket.created_at)
-            .limit(1))
-    next_ticket = db.session.scalar(stmt)
-    if next_ticket is not None:
-        call_ticket(next_ticket, current_counter())
-    else:
+    counter = current_counter()
+    busy = serving_at(counter)
+    if busy is not None:  # check the counter first, so we never lock a ticket we won't call
+        flash(f"Counter {counter} is still serving {ticket_label(busy)}. "
+              "Complete or skip it first.", "warning")
+        return back_to_dashboard()
+
+    t = call_next_ticket(service_id)  # one short transaction: lock, call, commit
+    if t is None:
         flash(f"No one is waiting for {service.name}.", "warning")
+    else:
+        session["serving"] = {**session.get("serving", {}), str(counter): t.id}
+        flash(f"Calling {ticket_label(t)} to Counter {counter}.", "info")
     return back_to_dashboard()
 
 
@@ -325,7 +324,10 @@ def set_priority(ticket_id):
         flash("Choose regular or PWD.", "danger")
     elif t.status not in ("waiting", "called"):
         flash(f"{ticket_label(t)} is already {t.status}.", "warning")
+    elif (service := service_named(PRIORITY_SERVICE[priority_level])) is None:
+        flash(f"There is no “{PRIORITY_SERVICE[priority_level]}” service. Add it in Manage services.", "danger")
     else:
+        t.service = service
         t.priority_level = priority_level
         t.verified_by = get_clerk().id  # the clerk who checked the ID
         t.verified_at = func.now()

@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func, true
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func, text, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 db = SQLAlchemy()
@@ -46,7 +46,7 @@ class Ticket(db.Model):
     __tablename__ = "tickets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     service_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="RESTRICT"))
     status: Mapped[str] = mapped_column(String(20), default="waiting", server_default="waiting")
     priority_level: Mapped[str] = mapped_column(
@@ -77,4 +77,9 @@ class Ticket(db.Model):
             "called_at IS NULL OR called_at >= created_at",
             name="ck_tickets_called_at",
         ),
+        
+        Index("ix_tickets_waiting", "service_id", "created_at",
+              postgresql_where=text("status = 'waiting'")),
+        
+        Index("ix_tickets_created_at", "created_at"),
     )

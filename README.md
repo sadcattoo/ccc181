@@ -6,4 +6,6 @@ The dashboard is currently open. In case staff comes in a week, it can be easily
 
 **Full requirements:** **[Requirements](docs/requirements.md)**
 
+**API documentation:** **[MerQueueRy API](docs/api.md)**: every `/api/v1` endpoint with example requests, responses and errors.
+
 For now, there is no platform for Staff login. Staff login comes in Week 11.

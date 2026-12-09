@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Reports · MerQueueRy{% endblock %}
+
+{% macro minutes(wait) -%}
+  {% if wait is none %}&ndash;{% else %}{{ (wait.total_seconds() // 60)|int }} min{% endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 mb-0">Reports</h1>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('metrics_csv') }}" class="btn btn-sm btn-outline-dark">Download today's metrics</a>
+    <a href="{{ url_for('staff_dashboard') }}" class="btn btn-sm btn-dark">Back to dashboard</a>
+  </div>
+</div>
+
+{# Our staff persona's report: end-of-day metrics (MQ-11) #}
+<section class="mb-4" aria-labelledby="eod-title">
+  <h2 id="eod-title" class="h6 text-uppercase mb-3">End of day: today</h2>
+  {% if eod.joined %}
+    <div class="row row-cols-2 row-cols-md-4 g-2">
+      <div class="col"><div class="card h-100"><div class="card-body">
+        <div class="small text-muted">Average wait</div>
+        <div class="fs-4 fw-semibold">{{ minutes(eod.avg_wait) }}</div>
+      </div></div></div>
+      <div class="col"><div class="card h-100"><div class="card-body">
+        <div class="small text-muted">Served</div>
+        <div class="fs-4 fw-semibold">{{ eod.served }} of {{ eod.joined }}</div>
+      </div></div></div>
+      <div class="col"><div class="card h-100"><div class="card-body">
+        <div class="small text-muted">Priority (PWD)</div>
+        <div class="fs-4 fw-semibold">{{ eod.pwd_pct }}%</div>
+      </div></div></div>
+      <div class="col"><div class="card h-100"><div class="card-body">
+        <div class="small text-muted">Skipped</div>
+        <div class="fs-4 fw-semibold">{{ eod.skipped }}</div>
+      </div></div></div>
+    </div>
+  {% else %}
+    <p class="text-muted">No tickets yet today. The numbers appear once someone joins the queue.</p>
+  {% endif %}
+</section>
+
+<section class="mb-4" aria-labelledby="days-title">
+  <h2 id="days-title" class="h6 text-uppercase mb-3">Last 7 days</h2>
+  {% if days %}
+    <div class="table-responsive">
+      <table class="table align-middle text-nowrap">
+        <caption class="caption-top">Tickets per day (Philippine time), newest first</caption>
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col" class="text-end">Joined</th>
+            <th scope="col" class="text-end">Served</th>
+            <th scope="col" class="text-end">Skipped</th>
+            <th scope="col" class="text-end">Left</th>
+            <th scope="col" class="text-end">Served %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in days %}
+            <tr>
+              <th scope="row">{{ d.day.strftime('%b %d, %Y') }}</th>
+              <td class="text-end">{{ d.joined }}</td>
+              <td class="text-end">{{ d.served }}</td>
+              <td class="text-end">{{ d.skipped }}</td>
+              <td class="text-end">{{ d.left_queue }}</td>
+              <td class="text-end">{{ d.served_pct }}%</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">No tickets yet. Once people join the queue, each day shows up here.</p>
+  {% endif %}
+</section>
+
+<section class="mb-4" aria-labelledby="services-title">
+  <h2 id="services-title" class="h6 text-uppercase mb-3">Today by service</h2>
+  <div class="table-responsive">
+    <table class="table align-middle text-nowrap">
+      <caption class="caption-top">Every service, including those with no tickets today</caption>
+      <thead>
+        <tr>
+          <th scope="col">Service</th>
+          <th scope="col" class="text-end">Tickets</th>
+          <th scope="col" class="text-end">Average wait</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in services %}
+          <tr>
+            <th scope="row">{{ s.name }}</th>
+            <td class="text-end">{{ s.tickets }}</td>
+            <td class="text-end">{{ minutes(s.avg_wait) }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="3" class="text-muted">No services yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
