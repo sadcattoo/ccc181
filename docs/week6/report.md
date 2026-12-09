@@ -10,7 +10,7 @@
 | **Student ID** | 2023-2491 |
 | **Section** | CS3B |
 | **Date** | December 09, 2026 |
-| **Pull request** | TODO: paste the PR link here after opening it |
+| **Pull request** | https://github.com/sadcattoo/ccc181/pull/7 |
 
 ## 2. Plan
 
